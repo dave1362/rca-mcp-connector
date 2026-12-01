@@ -890,3 +890,156 @@ class OEELossRCAInput(BaseModel):
     data: Optional[Dict[str, List[float]]] = Field(default=None, description="Bayesian network only.")
     target: Optional[str] = Field(default=None, description="Bayesian network only.")
     dag_edges: Optional[List[List[str]]] = Field(default=None, description="Bayesian network only.")
+
+
+class StructuralInvestigateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    failure_mode: str = Field(..., description="What failed, in plain terms (e.g. 'roof truss collapse').")
+    evidence: List[Dict[str, Any]] = Field(
+        ..., min_length=1,
+        description="ASCE's own guideline treats a finding with no cited "
+                     "evidence as indefensible -- at least one item is "
+                     "required. Each item: {category, description, source, "
+                     "step}. `category` should match a fishbone category or "
+                     "fault-tree basic-event name so it can be cited back "
+                     "against the result.",
+    )
+    method: Literal["fault_tree", "fishbone", "bayesian_network"] = Field(...)
+    tree: Optional[Dict[str, Any]] = Field(default=None, description="Fault tree only: {gate, children/event}.")
+    basic_event_probs: Optional[Dict[str, float]] = Field(default=None, description="Fault tree only.")
+    causes: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description="Fishbone only: category -> list of causes. If omitted, "
+                     "auto-seeded by grouping `evidence` descriptions under "
+                     "their own category.",
+    )
+    data: Optional[Dict[str, List[float]]] = Field(default=None, description="Bayesian network only.")
+    target: Optional[str] = Field(default=None, description="Bayesian network only.")
+    dag_edges: Optional[List[List[str]]] = Field(default=None, description="Bayesian network only.")
+
+
+class DefectClassifyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    loading_matches_design: Literal["yes", "no", "unknown"] = Field(
+        ..., description="Does current loading/use match the original design assumptions?"
+    )
+    work_matches_approved_specs: Literal["yes", "no", "unknown"] = Field(
+        ..., description="Was the work executed per the approved drawings/specs?"
+    )
+    material_matches_certification: Literal["yes", "no", "unknown"] = Field(
+        ..., description="Does the installed material match its certification/specification?"
+    )
+    maintenance_and_inspections_current: Literal["yes", "no", "unknown"] = Field(
+        ..., description="Is required inspection/maintenance current, and was environmental exposure within design assumptions?"
+    )
+
+
+class SafetyIncidentInvestigateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    hazard_category: Literal["falls", "struck_by", "caught_in_between", "electrocution", "other"] = Field(
+        ..., description="OSHA's construction 'Fatal Four' hazard categories, plus 'other'."
+    )
+    site_conditions: str = Field(..., description="Brief description of conditions at the time of the incident.")
+    witness_statements: List[str] = Field(
+        default_factory=list,
+        description="Raw witness statement text. Sensitive personal data -- "
+                     "the caller is responsible for its own retention/"
+                     "redaction policy; this tool does not persist it.",
+    )
+    method: Literal["fault_tree", "fishbone"] = Field(default="fishbone")
+    tree: Optional[Dict[str, Any]] = Field(default=None, description="Fault tree only: {gate, children/event}.")
+    basic_event_probs: Optional[Dict[str, float]] = Field(default=None, description="Fault tree only.")
+    causes: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description="Fishbone only: category -> list of causes. The "
+                     "hazard_category's own OSHA-based sub-causes are "
+                     "auto-seeded (empty) if omitted.",
+    )
+
+
+class ScheduleIngestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    format: Literal["csv", "msp_xml", "xer"] = Field(
+        ..., description="Schedule export format. csv is a generic "
+                          "id,name,duration,predecessor_ids,calendar_id fallback "
+                          "(predecessor_ids separated by ';' within the field); "
+                          "msp_xml is a Microsoft Project XML export; xer is a "
+                          "Primavera P6 XER export. Both msp_xml and xer are "
+                          "scoped to scheduling-logic fields only -- resources, "
+                          "costs, and WBS hierarchy codes are not parsed.",
+    )
+    schedule_base64: str = Field(..., description="Base64-encoded schedule export file bytes.")
+    data_date: str = Field(..., description="The schedule's as-of date (ISO 8601, e.g. '2026-01-05'), used to convert working-day offsets to calendar dates.")
+    working_days: Optional[List[int]] = Field(default=None, description="Days of the week that are working days, 0=Monday..6=Sunday. Defaults to Mon-Fri.")
+    holidays: Optional[List[str]] = Field(default=None, description="ISO 8601 holiday dates excluded from the working-day calendar.")
+
+
+class AsPlannedVsAsBuiltInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    schedule_id: str = Field(..., description="A schedule ingested via rca_delay_schedule_ingest.")
+    as_built_activities: List[Dict[str, Any]] = Field(
+        ..., min_length=1,
+        description="Actual progress per activity: {id, actual_start, "
+                     "actual_finish, actual_predecessor_ids}. "
+                     "actual_predecessor_ids defaults to the planned "
+                     "predecessor_ids if omitted.",
+    )
+
+
+class TimeImpactAnalysisInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    schedule_id: str = Field(..., description="A schedule ingested via rca_delay_schedule_ingest.")
+    delay_event_name: str = Field(..., description="Plain-language name of the delay event being modeled.")
+    fragnet_activities: List[Dict[str, Any]] = Field(
+        ..., min_length=1,
+        description="The delay event modeled as its own mini activity "
+                     "network: {id, name, duration, predecessor_ids}. An "
+                     "id matching an EXISTING baseline activity revises "
+                     "that activity's predecessor_ids (and duration, if "
+                     "given) for this analysis only -- this is how the "
+                     "fragnet actually ties into the schedule's existing "
+                     "logic, e.g. rewiring the activity the delay event "
+                     "impacts so it now also depends on the fragnet.",
+    )
+    responsible_party_tag: Optional[str] = Field(
+        default=None,
+        description="An optional caller-supplied label for who the "
+                     "caller believes caused this delay event. Echoed "
+                     "back verbatim in the result -- never computed or "
+                     "verified by this tool.",
+    )
+
+
+class WindowsAnalysisInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    schedule_id: str = Field(..., description="A schedule ingested via rca_delay_schedule_ingest.")
+    mode: Literal["time_slice", "as_built"] = Field(
+        ..., description="time_slice: each window carries its own revised "
+                          "schedule update (updated_activities), and the "
+                          "critical path is recomputed independently per "
+                          "window. as_built: each window carries as-built "
+                          "dates compared against the baseline's planned "
+                          "dates.",
+    )
+    windows: List[Dict[str, Any]] = Field(
+        ..., min_length=1,
+        description="Each window: {window_id, responsible_party_tag, "
+                     "updated_activities (time_slice mode) OR "
+                     "as_built_activities (as_built mode)}. "
+                     "responsible_party_tag is echoed back verbatim, "
+                     "never computed.",
+    )

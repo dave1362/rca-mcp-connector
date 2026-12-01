@@ -1,7 +1,7 @@
 """
 RCA-MCP Public Connector — FastMCP Server
 ============================================
-Thin MCP server exposing all 64 RCA-MCP tool names and schemas.
+Thin MCP server exposing all 71 RCA-MCP tool names and schemas.
 Every tool is a pure forwarder to the private RCA-MCP API via
 RCAMCPClient — no analytical logic, no security enforcement, no
 storage. All of that lives in the private core and is enforced
@@ -16,10 +16,12 @@ from mcp.server.fastmcp import FastMCP
 
 from .client import RCAMCPClient
 from .models import (
+    AsPlannedVsAsBuiltInput,
     AuditInput,
     AuthSetupInput,
     BatchAnalysisInput,
     CompareResultsInput,
+    DefectClassifyInput,
     DTreeAnswerInput,
     DTreeGenerateFromFmeaInput,
     DTreeListInput,
@@ -78,8 +80,13 @@ from .models import (
     RotateKeyInput,
     RunAnalysisAsyncInput,
     RunAnalysisInput,
+    SafetyIncidentInvestigateInput,
+    ScheduleIngestInput,
     SPCCapabilityInput,
     SPCControlChartInput,
+    StructuralInvestigateInput,
+    TimeImpactAnalysisInput,
+    WindowsAnalysisInput,
 )
 
 mcp = FastMCP("rca-mcp")
@@ -152,6 +159,13 @@ TOOL_ROUTES = {
     "rca_8d_corrective_action_track": "8d/corrective_action_track",
     "rca_oee_calculate": "oee/calculate",
     "rca_oee_loss_rca": "oee/loss_rca",
+    "rca_structural_investigate": "structural/investigate",
+    "rca_defect_classify": "defect/classify",
+    "rca_safety_incident_investigate": "safety/incident_investigate",
+    "rca_delay_schedule_ingest": "delay/schedule_ingest",
+    "rca_delay_as_planned_vs_as_built": "delay/as_planned_vs_as_built",
+    "rca_delay_time_impact_analysis": "delay/time_impact_analysis",
+    "rca_delay_windows_analysis": "delay/windows_analysis",
 }
 
 @mcp.tool(
@@ -857,8 +871,9 @@ async def rca_model_validate(params: ModelValidateInput) -> str:
             - target: which variable in validation_data to validate against
 
     Returns:
-        str: JSON validation metrics (coverage, mean_correlation,
-             confidence), or a not_found/bad_input error
+        str: JSON {model_id, status, metrics: {coverage_pct,
+             mean_abs_correlation, n_samples, correlations}}, or a
+             not_found/bad_input error
     """
     return await _client.call("model/validate", params.model_dump())
 
@@ -1010,20 +1025,21 @@ async def rca_analysis_query_results(params: QueryResultsInput) -> str:
 )
 async def rca_analysis_compare(params: CompareResultsInput) -> str:
     """
-    Compare multiple RCA results: surface overlapping root causes,
-    confidence agreement, and model disagreements. Returns raw
-    comparison JSON for programmatic use -- use rca_report_compare
-    instead if you want the same comparison rendered as a shareable
-    markdown/HTML document.
+    Compare multiple RCA results: surface overlapping root causes and
+    how much each model family agreed on them, plus each result's own
+    confidence score side by side so disagreement is visible from the
+    numbers themselves. Returns raw comparison JSON for programmatic use
+    -- use rca_report_compare instead if you want the same comparison
+    rendered as a shareable markdown/HTML document.
 
     Args:
         params (CompareResultsInput): result_ids -- 2-10 result_ids to
             compare (from rca_analysis_run or rca_analysis_list_results)
 
     Returns:
-        str: JSON comparison with consensus_causes and
-             model_disagreements, or a not_found error if any result_id
-             doesn't exist or belongs to another user
+        str: JSON {result_count, consensus_root_causes, model_families,
+             confidences, avg_confidence}, or a not_found error if any
+             result_id doesn't exist or belongs to another user
     """
     return await _client.call("analysis/compare", params.model_dump())
 
@@ -1987,6 +2003,190 @@ async def rca_oee_loss_rca(params: OEELossRCAInput) -> str:
              or a bad_input error
     """
     return await _client.call("oee/loss_rca", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_structural_investigate",
+    annotations={'title': 'Structural Failure Investigation', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_structural_investigate(params: StructuralInvestigateInput) -> str:
+    """
+    🌟 Pro+ — Runs a causal RCA engine (fault tree, fishbone, or
+    Bayesian network) against a structural failure, then traces every
+    returned root cause back to the specific `evidence` items that
+    support it -- ASCE's Guidelines for Failure Investigation treat an
+    opinion that can't be traced to specific evidence as indefensible
+    by definition, so this tool enforces that structurally rather than
+    leaving it to the caller's narrative. The fishbone path auto-seeds
+    its categories from `evidence` when `causes` is omitted.
+
+    Args:
+        params (StructuralInvestigateInput): token, client_id,
+            failure_mode, evidence, method, and the method's own fields
+            (tree+basic_event_probs / causes / data+target+dag_edges)
+
+    Returns:
+        str: JSON RCAResult with each root cause's `cited_evidence`
+             attached, plus a disclaimer, or a bad_input error
+    """
+    return await _client.call("structural/investigate", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_defect_classify",
+    annotations={'title': 'Defect Origin Classification', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_defect_classify(params: DefectClassifyInput) -> str:
+    """
+    🌟 Pro+ — Walks a fixed 4-question decision tree (Design /
+    Construction / Materials / Maintenance -- the standard categories
+    for a defect's origin) and returns the flagged category plus the
+    full reasoning path. Any answer left "unknown" falls back the same
+    way a 'no' would. No category flagged by any answer returns a
+    "needs further investigation" result rather than forcing a guess.
+
+    Args:
+        params (DefectClassifyInput): token, client_id,
+            loading_matches_design, work_matches_approved_specs,
+            material_matches_certification,
+            maintenance_and_inspections_current
+
+    Returns:
+        str: JSON with origin, confidence, explanation,
+             diagnostic_path (one entry per question actually asked), and
+             a disclaimer
+    """
+    return await _client.call("defect/classify", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_safety_incident_investigate",
+    annotations={'title': 'Safety Incident Investigation', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_safety_incident_investigate(params: SafetyIncidentInvestigateInput) -> str:
+    """
+    🌟 Pro+ — Causal RCA on a workplace safety incident, scoped to one
+    of OSHA's construction "Fatal Four" hazard categories (falls,
+    struck-by, caught-in/between, electrocution) via a dedicated
+    "safety" category framework, or a fault tree when the failure logic
+    is already known. `witness_statements` is accepted as direct input
+    only -- it is not written to any persisted case, since the
+    retention/redaction policy for that kind of data is a separate,
+    still-open decision.
+
+    Args:
+        params (SafetyIncidentInvestigateInput): token, client_id,
+            hazard_category, site_conditions, witness_statements, method,
+            and the method's own fields (tree+basic_event_probs / causes)
+
+    Returns:
+        str: JSON RCAResult (root_causes, confidence_overall,
+             explanation) plus a disclaimer, or a bad_input error
+    """
+    return await _client.call("safety/incident_investigate", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_schedule_ingest",
+    annotations={'title': 'CPM Schedule Ingest', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_delay_schedule_ingest(params: ScheduleIngestInput) -> str:
+    """
+    🌟 Enterprise — Parses a CPM schedule export, validates it as a
+    proper DAG (rejecting cycles, flagging open ends and dangling
+    activities -- the single most common defect in real-world schedules
+    per forensic scheduling literature, and rejecting any predecessor id
+    that doesn't resolve to a real activity rather than letting it
+    corrupt the computation silently), and runs the forward/backward
+    pass once up front so the 3 other delay-analysis tools
+    (rca_delay_as_planned_vs_as_built, rca_delay_time_impact_analysis,
+    rca_delay_windows_analysis) all start from the same known-good
+    baseline critical path instead of each re-deriving it.
+
+    Args:
+        params (ScheduleIngestInput): token, client_id, format,
+            schedule_base64, data_date, working_days, holidays
+
+    Returns:
+        str: JSON with schedule_id, project_duration, critical_path,
+             activity_count, ingest warnings, and a disclaimer, or a
+             bad_input error
+    """
+    return await _client.call("delay/schedule_ingest", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_as_planned_vs_as_built",
+    annotations={'title': 'As-Planned vs. As-Built Comparison', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_delay_as_planned_vs_as_built(params: AsPlannedVsAsBuiltInput) -> str:
+    """
+    🌟 Enterprise — The activity-by-activity comparison (planned dates
+    vs. actual dates, logic changes, critical-path drift) the real SCL
+    Protocol delay methods are built on top of -- not one of SCL's six
+    named methods itself, but the cheapest and most foundational to
+    compute, against the schedule's ingested baseline.
+
+    Args:
+        params (AsPlannedVsAsBuiltInput): token, client_id, schedule_id,
+            as_built_activities
+
+    Returns:
+        str: JSON with per-activity planned-vs-actual variance, logic
+             changes, and which activities had logic changes, plus a
+             disclaimer, or a bad_input/not_found error
+    """
+    return await _client.call("delay/as_planned_vs_as_built", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_time_impact_analysis",
+    annotations={'title': 'Time Impact Analysis', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_delay_time_impact_analysis(params: TimeImpactAnalysisInput) -> str:
+    """
+    🌟 Enterprise — SCL Protocol's Time Impact Analysis -- the method
+    both SCL and AACE treat as the default where contemporaneous
+    schedule updates exist. Inserts the delay event, modeled as a
+    fragnet, into the schedule's ingested baseline and reports how far
+    the completion date and critical path moved.
+
+    Args:
+        params (TimeImpactAnalysisInput): token, client_id, schedule_id,
+            delay_event_name, fragnet_activities, responsible_party_tag
+
+    Returns:
+        str: JSON with completion dates before/after, delay_days,
+             critical path before/after, and a disclaimer, or a
+             bad_input/not_found error
+    """
+    return await _client.call("delay/time_impact_analysis", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_windows_analysis",
+    annotations={'title': 'Windows Analysis', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_delay_windows_analysis(params: WindowsAnalysisInput) -> str:
+    """
+    🌟 Enterprise — SCL Protocol's Windows Analysis -- splits the
+    project into successive windows bounded by actual schedule updates
+    (never arbitrary calendar periods) and recomputes the critical path
+    independently inside each window, since the critical path is
+    allowed to move between windows and a single whole-project
+    calculation can't capture that movement.
+
+    Args:
+        params (WindowsAnalysisInput): token, client_id, schedule_id,
+            mode, windows
+
+    Returns:
+        str: JSON with baseline_project_duration and a per-window result
+             (critical path, float/critical-path drift, or as-built
+             comparison depending on mode), plus a disclaimer, or a
+             bad_input/not_found error
+    """
+    return await _client.call("delay/windows_analysis", params.model_dump())
 
 
 if __name__ == "__main__":
