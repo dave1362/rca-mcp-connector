@@ -11,7 +11,7 @@ dependency on private modules.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -721,3 +721,172 @@ class GuidePDFIngestInput(BaseModel):
     min_quality_threshold: float = Field(default=0.3, ge=0.0, le=1.0,
         description="Minimum parse_quality score required to proceed with ingestion. "
                      "Set to 0.0 to always ingest. Default: 0.3")
+
+
+# ── Group I: Manufacturing (Pareto, SPC, 8D, OEE) -- Pro plan or above ──────────
+
+
+class ParetoAnalyzeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    categories: List[Dict[str, Any]] = Field(
+        ...,
+        min_length=1,
+        description="Each item: {\"name\": str, \"frequency\": int, \"cost\": float}. "
+                     "Only the field named by weight_by needs to be present.",
+    )
+    weight_by: Literal["frequency", "cost"] = Field(
+        default="frequency",
+        description="Rank categories by defect/downtime frequency or by cost.",
+    )
+    other_bucket_threshold_pct: float = Field(
+        default=1.0, ge=0.0, le=100.0,
+        description="Categories individually below this share of the total "
+                     "are merged into a single 'Other' row in the display "
+                     "ranking, so the chart doesn't fragment into dozens of "
+                     "single-count bars.",
+    )
+
+
+class SPCControlChartInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    data_type: Literal["continuous", "proportion_defective"] = Field(
+        ...,
+        description="'continuous' -> X-bar/R chart over subgroups; "
+                     "'proportion_defective' -> p-chart over defective "
+                     "counts. c/u-chart (defect-count) data is not yet "
+                     "supported.",
+    )
+    subgroups: Optional[List[List[float]]] = Field(
+        default=None,
+        description="Required for data_type='continuous'. Each inner list "
+                     "is one subgroup's individual measurements; all "
+                     "subgroups must be the same size (2-10).",
+    )
+    defective_counts: Optional[List[int]] = Field(
+        default=None,
+        description="Required for data_type='proportion_defective': "
+                     "defective units found per subgroup.",
+    )
+    subgroup_sizes: Optional[List[int]] = Field(
+        default=None,
+        description="Required for data_type='proportion_defective': "
+                     "number of units inspected per subgroup.",
+    )
+    rule_set: Literal["western_electric", "nelson"] = Field(
+        default="western_electric",
+        description="Which run-pattern rule set to apply (they disagree on "
+                     "borderline signals -- this is reported back in the "
+                     "output, never a silent default).",
+    )
+
+
+class SPCCapabilityInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    subgroups: List[List[float]] = Field(
+        ...,
+        min_length=1,
+        description="Each inner list is one subgroup's individual "
+                     "measurements; all subgroups must be the same size (2-10).",
+    )
+    usl: Optional[float] = Field(default=None, description="Upper specification limit.")
+    lsl: Optional[float] = Field(default=None, description="Lower specification limit.")
+
+
+class EightDCaseStartInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    case_id: Optional[str] = Field(
+        default=None,
+        description="Omit to open a new case. Supply an existing case_id to "
+                     "update D1 (team), D2 (problem), D3 (containment), D7 "
+                     "(prevention), or close it (D8) -- these are logged "
+                     "directly on the case rather than through a separate tool.",
+    )
+    team: Optional[List[str]] = Field(default=None, description="D1: team members.")
+    problem_what: Optional[str] = Field(default=None, description="D2 (5W2H): what happened.")
+    problem_when: Optional[str] = Field(default=None, description="D2 (5W2H): when it happened.")
+    problem_where: Optional[str] = Field(default=None, description="D2 (5W2H): where it happened.")
+    problem_who: Optional[str] = Field(default=None, description="D2 (5W2H): who found/is affected by it.")
+    problem_why: Optional[str] = Field(default=None, description="D2 (5W2H): why it matters.")
+    problem_how: Optional[str] = Field(default=None, description="D2 (5W2H): how it was discovered.")
+    problem_how_much: Optional[str] = Field(default=None, description="D2 (5W2H): how much impact (cost, scrap, downtime).")
+    containment_action: Optional[str] = Field(default=None, description="D3: appended to the case's containment log.")
+    prevention_update: Optional[str] = Field(default=None, description="D7: appended to the case's prevention log.")
+    close_case: bool = Field(default=False, description="D8: mark the case closed.")
+
+
+class EightDRootCauseAnalyzeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    case_id: str = Field(..., description="An existing case opened via rca_8d_case_start.")
+    method: Literal["fishbone", "fmea", "bayesian_network"] = Field(...)
+    causes: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description="Fishbone only: category -> list of causes. The 6M "
+                     "categories are auto-seeded (empty) if omitted, so all "
+                     "branches always appear.",
+    )
+    failure_modes: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="FMEA only (required for that method): list of "
+                     "{name, severity(1-10), occurrence(1-10), detectability(1-10)}. "
+                     "Not derivable from a problem description -- must be supplied.",
+    )
+    rpn_threshold: int = Field(default=100, description="FMEA only: RPN threshold for HIGH priority.")
+    data: Optional[Dict[str, List[float]]] = Field(
+        default=None,
+        description="Bayesian network only (required for that method): "
+                     "{variable_name: [values]}, equal-length lists.",
+    )
+    target: Optional[str] = Field(default=None, description="Bayesian network only: which variable in data is the effect.")
+    dag_edges: Optional[List[List[str]]] = Field(default=None, description="Bayesian network only: optional pre-specified [cause, effect] edges.")
+
+
+class EightDCorrectiveActionTrackInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    case_id: str = Field(..., description="An existing case opened via rca_8d_case_start.")
+    action_description: str = Field(..., description="D5: the corrective action taken.")
+    action_timestamp: str = Field(..., description="Must be one of the values in `timestamps`.")
+    series: List[float] = Field(..., min_length=4, description="The tracked verification metric's full timeline, spanning before and after the action.")
+    timestamps: List[str] = Field(..., min_length=4, description="Same length as series.")
+    penalty: float = Field(default=3.0, gt=0, description="Change-point detection sensitivity (lower = more sensitive).")
+
+
+class OEECalculateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    planned_production_time: float = Field(..., gt=0, description="Total scheduled production time.")
+    run_time: float = Field(..., gt=0, description="Planned time minus downtime.")
+    ideal_cycle_time: float = Field(..., gt=0, description="Theoretical fastest time to produce one unit.")
+    total_count: float = Field(..., gt=0, description="Total units produced (good + defective).")
+    good_count: float = Field(..., ge=0, description="Units meeting quality standards.")
+
+
+class OEELossRCAInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    lowest_factor: Literal["Availability", "Performance", "Quality"] = Field(
+        ..., description="Which OEE factor came in lowest (see rca_oee_calculate's output) -- scopes analysis to that factor's own loss categories."
+    )
+    method: Literal["fishbone", "bayesian_network"] = Field(default="fishbone")
+    causes: Optional[Dict[str, List[str]]] = Field(
+        default=None,
+        description="Fishbone only: loss category -> observed causes. The "
+                     "categories relevant to lowest_factor are auto-seeded "
+                     "(empty) if omitted.",
+    )
+    data: Optional[Dict[str, List[float]]] = Field(default=None, description="Bayesian network only.")
+    target: Optional[str] = Field(default=None, description="Bayesian network only.")
+    dag_edges: Optional[List[List[str]]] = Field(default=None, description="Bayesian network only.")

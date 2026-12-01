@@ -1,7 +1,7 @@
 """
 RCA-MCP Public Connector — FastMCP Server
 ============================================
-Thin MCP server exposing all 56 RCA-MCP tool names and schemas.
+Thin MCP server exposing all 64 RCA-MCP tool names and schemas.
 Every tool is a pure forwarder to the private RCA-MCP API via
 RCAMCPClient — no analytical logic, no security enforcement, no
 storage. All of that lives in the private core and is enforced
@@ -25,6 +25,9 @@ from .models import (
     DTreeListInput,
     DTreeStartInput,
     EdgeOpInput,
+    EightDCaseStartInput,
+    EightDCorrectiveActionTrackInput,
+    EightDRootCauseAnalyzeInput,
     EnsembleInput,
     EpsilonDiagnosisInput,
     ExplainInput,
@@ -56,6 +59,9 @@ from .models import (
     ModelStatusInput,
     ModelValidateInput,
     NodeOpInput,
+    OEECalculateInput,
+    OEELossRCAInput,
+    ParetoAnalyzeInput,
     PathScoreInput,
     PlanInfoInput,
     PollTaskInput,
@@ -72,6 +78,8 @@ from .models import (
     RotateKeyInput,
     RunAnalysisAsyncInput,
     RunAnalysisInput,
+    SPCCapabilityInput,
+    SPCControlChartInput,
 )
 
 mcp = FastMCP("rca-mcp")
@@ -136,6 +144,14 @@ TOOL_ROUTES = {
     "rca_dtree_generate_from_fmea": "dtree/generate_from_fmea",
     "rca_guide_pdf_preview": "guide/pdf_preview",
     "rca_guide_ingest_pdf": "guide/ingest_pdf",
+    "rca_8d_pareto_analyze": "8d/pareto_analyze",
+    "rca_spc_control_chart": "spc/control_chart",
+    "rca_spc_capability": "spc/capability",
+    "rca_8d_case_start": "8d/case_start",
+    "rca_8d_root_cause_analyze": "8d/root_cause_analyze",
+    "rca_8d_corrective_action_track": "8d/corrective_action_track",
+    "rca_oee_calculate": "oee/calculate",
+    "rca_oee_loss_rca": "oee/loss_rca",
 }
 
 @mcp.tool(
@@ -1769,6 +1785,208 @@ async def rca_guide_ingest_pdf(params: GuidePDFIngestInput) -> str:
              parse_quality, strategy_used, page_count, word_count
     """
     return await _client.call("guide/ingest_pdf", params.model_dump())
+
+
+# ── Group I: Manufacturing (Pareto, SPC, 8D, OEE) ───────────────────────────
+# Requires the manufacturing feature (Pro plan or above) -- Free/Starter keys
+# get a security_violation error from the private API with an upgrade link.
+
+
+@mcp.tool(
+    name="rca_8d_pareto_analyze",
+    annotations={'title': '8D Pareto Analysis', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_8d_pareto_analyze(params: ParetoAnalyzeInput) -> str:
+    """
+    🌟 Pro+ — 80/20 Pareto ranking of defect or downtime categories, to
+    pick which problem an 8D case (D2) should chase. Ranks by frequency
+    or cost, flags the "vital few" categories whose cumulative share
+    crosses 80%, and merges small one-off categories into a single
+    "Other" row for display so the ranking stays readable.
+
+    Args:
+        params (ParetoAnalyzeInput): token, client_id, categories,
+            weight_by, other_bucket_threshold_pct
+
+    Returns:
+        str: JSON with ranked (display list with cumulative_pct),
+             vital_few (the real category names), vital_few_cumulative_pct,
+             or a bad_input error
+    """
+    return await _client.call("8d/pareto_analyze", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_spc_control_chart",
+    annotations={'title': 'SPC Control Chart', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_spc_control_chart(params: SPCControlChartInput) -> str:
+    """
+    🌟 Pro+ — Generates an SPC control chart (X-bar/R for continuous
+    measurements, or a p-chart for proportion-defective attribute data)
+    and flags both out-of-limit points and run-pattern violations under
+    the chosen rule set. Control limits are always computed from the
+    data itself, never from specification limits.
+
+    Args:
+        params (SPCControlChartInput): token, client_id, data_type,
+            subgroups OR (defective_counts + subgroup_sizes), rule_set
+
+    Returns:
+        str: JSON with center_line, control limits, out_of_limits_indices,
+             run_pattern_violation_indices, in_control, rule_set_applied,
+             or a bad_input error
+    """
+    return await _client.call("spc/control_chart", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_spc_capability",
+    annotations={'title': 'SPC Process Capability', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_spc_capability(params: SPCCapabilityInput) -> str:
+    """
+    🌟 Pro+ — Computes Cp/Cpk (within-subgroup sigma, process potential)
+    and Pp/Ppk (overall sigma, actual long-term performance) from
+    subgroup measurement data, with the two sigma estimators carried
+    through independently rather than one reused for both. At least one
+    of usl/lsl is required. Internally re-checks whether the process is
+    in statistical control and flags (never silently hides) a capability
+    read taken against an unstable process -- this is a documented
+    analysis, not a capability certification.
+
+    Args:
+        params (SPCCapabilityInput): token, client_id, subgroups, usl, lsl
+
+    Returns:
+        str: JSON with cp, cpk, pp, ppk, sigma_within_subgroup,
+             sigma_overall, in_control, warning (if out of control), and
+             the underlying control_chart_check, or a bad_input error
+    """
+    return await _client.call("spc/capability", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_8d_case_start",
+    annotations={'title': '8D Case', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_8d_case_start(params: EightDCaseStartInput) -> str:
+    """
+    🌟 Pro+ — Opens an 8D case (D1 team, D2 problem statement) or, given
+    an existing case_id, updates it -- D3 (containment), D7 (prevention),
+    and D8 (closure) are logged directly on the case this way rather than
+    through separate tools, per the 8D discipline map. D4 and D5/D6 have
+    their own tools (rca_8d_root_cause_analyze,
+    rca_8d_corrective_action_track) since those involve real analysis,
+    not just logging a field.
+
+    Args:
+        params (EightDCaseStartInput): token, client_id, case_id (omit to
+            create), team, problem_what/when/where/who/why/how/how_much,
+            containment_action, prevention_update, close_case
+
+    Returns:
+        str: JSON with case_id and the full case record, or a
+             bad_input/not_found error
+    """
+    return await _client.call("8d/case_start", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_8d_root_cause_analyze",
+    annotations={'title': '8D Root Cause Analysis (D4)', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_8d_root_cause_analyze(params: EightDRootCauseAnalyzeInput) -> str:
+    """
+    🌟 Pro+ — D4: runs fishbone, FMEA, or Bayesian-network analysis
+    scoped to an existing 8D case, reusing the existing causal engines
+    rather than new math. The fishbone path pre-loads the case's problem
+    statement as the effect and auto-seeds all 6M categories; FMEA and
+    Bayesian-network need their own structured input (failure_modes, or
+    data+target) since neither can be derived from a bare problem
+    description. Writes the result onto the case's D4 field.
+
+    Args:
+        params (EightDRootCauseAnalyzeInput): token, client_id, case_id,
+            method, and the method's own fields (causes / failure_modes+
+            rpn_threshold / data+target+dag_edges)
+
+    Returns:
+        str: JSON RCAResult (root_causes, confidence_overall, explanation),
+             or a bad_input/not_found error
+    """
+    return await _client.call("8d/root_cause_analyze", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_8d_corrective_action_track",
+    annotations={'title': '8D Corrective Action Tracking (D5/D6)', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_8d_corrective_action_track(params: EightDCorrectiveActionTrackInput) -> str:
+    """
+    🌟 Pro+ — D6/D7: logs a corrective action (D5) against an existing
+    case, then uses change-point detection on the full timeline to
+    confirm it actually shifted the tracked metric -- "time passed and
+    nothing bad happened since" is not validation. Finds the segment
+    boundary nearest the action's timestamp and compares the segment
+    means on either side. Appends the result to the case's D5/D6 log.
+
+    Args:
+        params (EightDCorrectiveActionTrackInput): token, client_id,
+            case_id, action_description, action_timestamp, series,
+            timestamps, penalty
+
+    Returns:
+        str: JSON with evaluation (validated: bool, pre/post segment
+             means, reason) and the underlying change_point_result, or a
+             bad_input/not_found error
+    """
+    return await _client.call("8d/corrective_action_track", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_oee_calculate",
+    annotations={'title': 'OEE Calculation', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_oee_calculate(params: OEECalculateInput) -> str:
+    """
+    🌟 Pro+ — Availability x Performance x Quality from equipment
+    runtime logs. Also reports which of the three factors came in
+    lowest and which of the six-big-losses categories are relevant to
+    it -- feed that factor into rca_oee_loss_rca for causal analysis.
+
+    Args:
+        params (OEECalculateInput): token, client_id,
+            planned_production_time, run_time, ideal_cycle_time,
+            total_count, good_count
+
+    Returns:
+        str: JSON with availability, performance, quality, oee,
+             lowest_factor, relevant_loss_categories, or a bad_input error
+    """
+    return await _client.call("oee/calculate", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_oee_loss_rca",
+    annotations={'title': 'OEE Loss Root Cause Analysis', 'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_oee_loss_rca(params: OEELossRCAInput) -> str:
+    """
+    🌟 Pro+ — Causal RCA on the "six big losses" OEE taxonomy, scoped to
+    whichever OEE factor came in lowest -- analyzes just that factor's
+    own 2 loss categories, not all six at once. Reuses the existing
+    fishbone or Bayesian-network engine.
+
+    Args:
+        params (OEELossRCAInput): token, client_id, lowest_factor, method,
+            and the method's own fields (causes / data+target+dag_edges)
+
+    Returns:
+        str: JSON RCAResult (root_causes, confidence_overall, explanation),
+             or a bad_input error
+    """
+    return await _client.call("oee/loss_rca", params.model_dump())
 
 
 if __name__ == "__main__":
