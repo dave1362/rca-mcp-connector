@@ -293,7 +293,10 @@ async def rca_admin_health(params: HealthInput) -> str:
     rca_analysis_list_results instead.
 
     Args:
-        params (HealthInput): token, client_id
+        params (HealthInput):
+            - token: your API key -- any plan/role works (minimum viewer)
+            - client_id: optional namespace tag, defaults to "default";
+              has no effect on this tool's instance-wide counts
 
     Returns:
         str: JSON health snapshot (status, timestamp, instance-wide
@@ -377,8 +380,11 @@ async def rca_graph_create(params: GraphCreateInput) -> str:
 
     Args:
         params (GraphCreateInput):
-            - name: graph display name (for your own reference)
-            - description: optional free-text notes on this graph's purpose
+            - token/client_id: standard auth fields
+            - name: graph display name, 1-128 chars, for your own
+              reference only -- not required to be unique
+            - description: optional free-text notes on this graph's
+              purpose, up to 512 chars
 
     Returns:
         str: JSON {graph_id, name, message}
@@ -508,8 +514,10 @@ async def rca_graph_list_versions(params: GraphListVersionsInput) -> str:
     to roll back to an earlier state.
 
     Args:
-        params (GraphListVersionsInput): graph_id -- the graph to list
-            versions for
+        params (GraphListVersionsInput):
+            - token/client_id: standard auth fields
+            - graph_id: the graph to list versions for -- must already
+              exist and belong to you (check with rca_graph_get if unsure)
 
     Returns:
         str: JSON {graph_id, total, versions: [{version_id, created_at,
@@ -1468,7 +1476,7 @@ async def rca_admin_show_plan_info(params: PlanInfoInput) -> str:
 )
 async def rca_guide_ingest(params: GuideIngestInput) -> str:
     """
-    🌟 Starter+ — Upload and index an equipment troubleshooting guide into the
+    Starter+ plan required. Upload and index an equipment troubleshooting guide into the
     knowledge base, as plain text content. Use rca_guide_ingest_pdf
     instead if you're starting from an actual PDF file.
 
@@ -1498,13 +1506,19 @@ async def rca_guide_ingest(params: GuideIngestInput) -> str:
 )
 async def rca_guide_search(params: GuideSearchInput) -> str:
     """
-    ✅ All plans — Search the equipment knowledge base by symptom description
+    No plan restriction. Search the equipment knowledge base by symptom description
     using TF-IDF relevance ranking. Free plan capped at 3 results.
     Searches both your own ingested guides and the 4 built-in shared
     sample guides (visible to every account).
 
     Args:
-        params (GuideSearchInput): symptom, equipment_type, tags, top_k (1-20)
+        params (GuideSearchInput):
+            - token/client_id: standard auth fields
+            - symptom: fault description e.g. "pump vibrating at startup"
+            - equipment_type: optional filter (pump, motor, valve, etc.)
+            - tags: optional tag filter
+            - top_k: results to return (1-20, default 5; Free plan is
+              capped at 3 regardless of what's requested)
 
     Returns:
         str: JSON list of matching guide sections with relevance_score,
@@ -1519,7 +1533,7 @@ async def rca_guide_search(params: GuideSearchInput) -> str:
 )
 async def rca_guide_get(params: GuideGetInput) -> str:
     """
-    ✅ All plans — Retrieve a full troubleshooting guide, or one specific
+    No plan restriction. Retrieve a full troubleshooting guide, or one specific
     section by ID. Includes the 4 built-in shared sample guides
     (visible and readable by every account, though only
     rca_guide_ingest/rca_guide_ingest_pdf can add your own, and only
@@ -1548,7 +1562,7 @@ async def rca_guide_get(params: GuideGetInput) -> str:
 )
 async def rca_guide_list(params: GuideListInput) -> str:
     """
-    ✅ All plans — List your ingested troubleshooting guides (plus the 4
+    No plan restriction. List your ingested troubleshooting guides (plus the 4
     built-in shared samples visible to every account), with optional
     equipment_type/tag filters. Use the returned guide_id with
     rca_guide_get, rca_guide_delete, or rca_dtree_start.
@@ -1602,7 +1616,7 @@ async def rca_guide_delete(params: GuideDeleteInput) -> str:
 )
 async def rca_dtree_start(params: DTreeStartInput) -> str:
     """
-    🌟 Starter+ — Begin an interactive diagnostic session using a decision
+    Starter+ plan required. Begin an interactive diagnostic session using a decision
     tree guide. Returns a question — answer with rca_dtree_answer, one
     call per question, until the session resolves to a diagnosis.
 
@@ -1640,7 +1654,7 @@ async def rca_dtree_start(params: DTreeStartInput) -> str:
 )
 async def rca_dtree_answer(params: DTreeAnswerInput) -> str:
     """
-    🌟 Starter+ — Answer the current diagnostic question to advance the
+    Starter+ plan required. Answer the current diagnostic question to advance the
     decision tree. Call repeatedly until status == "resolved".
 
     Once resolved, use rca_guide_generate_report to turn the session
@@ -1669,7 +1683,7 @@ async def rca_dtree_answer(params: DTreeAnswerInput) -> str:
 )
 async def rca_dtree_list_sessions(params: DTreeListInput) -> str:
     """
-    🌟 Starter+ — List your equipment diagnostic sessions (started via
+    Starter+ plan required. List your equipment diagnostic sessions (started via
     rca_dtree_start), each with its status and diagnosis if resolved.
     Free-plan keys get a plan_required error instead of results.
 
@@ -1696,7 +1710,7 @@ async def rca_dtree_list_sessions(params: DTreeListInput) -> str:
 )
 async def rca_guide_generate_report(params: GuideReportInput) -> str:
     """
-    🌟 Starter+ (markdown) / 💎 Pro+ (PDF/HTML) — Generate a maintenance/
+    Starter+ plan required for markdown; Pro+ required for PDF/HTML. Generate a maintenance/
     troubleshooting report from a completed diagnostic session. The
     session must already be resolved (finished via rca_dtree_answer)
     — an in-progress session returns an error telling you to keep
@@ -1724,7 +1738,7 @@ async def rca_guide_generate_report(params: GuideReportInput) -> str:
 )
 async def rca_dtree_generate_from_fmea(params: DTreeGenerateFromFmeaInput) -> str:
     """
-    🌟 Starter+ — Auto-generate a diagnostic decision tree from a completed
+    Starter+ plan required. Auto-generate a diagnostic decision tree from a completed
     FMEA analysis, converting HIGH-priority failure modes into a sequential
     yes/no diagnostic tree. Get fmea_result_id first by running
     rca_analysis_run against a model created with family="fmea".
@@ -1751,7 +1765,7 @@ async def rca_dtree_generate_from_fmea(params: DTreeGenerateFromFmeaInput) -> st
 )
 async def rca_guide_pdf_preview(params: GuidePDFPreviewInput) -> str:
     """
-    🌟 Starter+ — Preview a PDF document before full ingestion to verify
+    Starter+ plan required. Preview a PDF document before full ingestion to verify
     parsing quality. Always call this BEFORE rca_guide_ingest_pdf.
 
     Strategies: text_native (born-digital, fastest), ocr (scanned, needs
@@ -1775,7 +1789,7 @@ async def rca_guide_pdf_preview(params: GuidePDFPreviewInput) -> str:
 )
 async def rca_guide_ingest_pdf(params: GuidePDFIngestInput) -> str:
     """
-    🌟 Starter+ — Parse a PDF equipment manual and ingest it into the RCA
+    Starter+ plan required. Parse a PDF equipment manual and ingest it into the RCA
     knowledge base. Rejects non-PDF input (checked via file signature,
     not just the base64 wrapper) and files over 50MB.
 
@@ -1814,7 +1828,7 @@ async def rca_guide_ingest_pdf(params: GuidePDFIngestInput) -> str:
 )
 async def rca_8d_pareto_analyze(params: ParetoAnalyzeInput) -> str:
     """
-    🌟 Pro+ — 80/20 Pareto ranking of defect or downtime categories, to
+    Pro+ plan required. 80/20 Pareto ranking of defect or downtime categories, to
     pick which problem an 8D case (D2) should chase. Ranks by frequency
     or cost, flags the "vital few" categories whose cumulative share
     crosses 80%, and merges small one-off categories into a single
@@ -1838,7 +1852,7 @@ async def rca_8d_pareto_analyze(params: ParetoAnalyzeInput) -> str:
 )
 async def rca_spc_control_chart(params: SPCControlChartInput) -> str:
     """
-    🌟 Pro+ — Generates an SPC control chart (X-bar/R for continuous
+    Pro+ plan required. Generates an SPC control chart (X-bar/R for continuous
     measurements, or a p-chart for proportion-defective attribute data)
     and flags both out-of-limit points and run-pattern violations under
     the chosen rule set. Control limits are always computed from the
@@ -1862,7 +1876,7 @@ async def rca_spc_control_chart(params: SPCControlChartInput) -> str:
 )
 async def rca_spc_capability(params: SPCCapabilityInput) -> str:
     """
-    🌟 Pro+ — Computes Cp/Cpk (within-subgroup sigma, process potential)
+    Pro+ plan required. Computes Cp/Cpk (within-subgroup sigma, process potential)
     and Pp/Ppk (overall sigma, actual long-term performance) from
     subgroup measurement data, with the two sigma estimators carried
     through independently rather than one reused for both. At least one
@@ -1870,6 +1884,12 @@ async def rca_spc_capability(params: SPCCapabilityInput) -> str:
     in statistical control and flags (never silently hides) a capability
     read taken against an unstable process -- this is a documented
     analysis, not a capability certification.
+
+    Use this when you need Cp/Cpk/Pp/Ppk indices for a spec-limit
+    comparison; use rca_spc_control_chart instead when you just need to
+    see whether the process is in statistical control over time (no
+    spec limits involved) -- this tool calls that check internally and
+    surfaces it, but a control chart is the richer view of it.
 
     Args:
         params (SPCCapabilityInput): token, client_id, subgroups, usl, lsl
@@ -1888,7 +1908,7 @@ async def rca_spc_capability(params: SPCCapabilityInput) -> str:
 )
 async def rca_8d_case_start(params: EightDCaseStartInput) -> str:
     """
-    🌟 Pro+ — Opens an 8D case (D1 team, D2 problem statement) or, given
+    Pro+ plan required. Opens an 8D case (D1 team, D2 problem statement) or, given
     an existing case_id, updates it -- D3 (containment), D7 (prevention),
     and D8 (closure) are logged directly on the case this way rather than
     through separate tools, per the 8D discipline map. D4 and D5/D6 have
@@ -1914,7 +1934,7 @@ async def rca_8d_case_start(params: EightDCaseStartInput) -> str:
 )
 async def rca_8d_root_cause_analyze(params: EightDRootCauseAnalyzeInput) -> str:
     """
-    🌟 Pro+ — D4: runs fishbone, FMEA, or Bayesian-network analysis
+    Pro+ plan required. D4: runs fishbone, FMEA, or Bayesian-network analysis
     scoped to an existing 8D case, reusing the existing causal engines
     rather than new math. The fishbone path pre-loads the case's problem
     statement as the effect and auto-seeds all 6M categories; FMEA and
@@ -1940,7 +1960,7 @@ async def rca_8d_root_cause_analyze(params: EightDRootCauseAnalyzeInput) -> str:
 )
 async def rca_8d_corrective_action_track(params: EightDCorrectiveActionTrackInput) -> str:
     """
-    🌟 Pro+ — D6/D7: logs a corrective action (D5) against an existing
+    Pro+ plan required. D6/D7: logs a corrective action (D5) against an existing
     case, then uses change-point detection on the full timeline to
     confirm it actually shifted the tracked metric -- "time passed and
     nothing bad happened since" is not validation. Finds the segment
@@ -1966,7 +1986,7 @@ async def rca_8d_corrective_action_track(params: EightDCorrectiveActionTrackInpu
 )
 async def rca_oee_calculate(params: OEECalculateInput) -> str:
     """
-    🌟 Pro+ — Availability x Performance x Quality from equipment
+    Pro+ plan required. Availability x Performance x Quality from equipment
     runtime logs. Also reports which of the three factors came in
     lowest and which of the six-big-losses categories are relevant to
     it -- feed that factor into rca_oee_loss_rca for causal analysis.
@@ -1989,7 +2009,7 @@ async def rca_oee_calculate(params: OEECalculateInput) -> str:
 )
 async def rca_oee_loss_rca(params: OEELossRCAInput) -> str:
     """
-    🌟 Pro+ — Causal RCA on the "six big losses" OEE taxonomy, scoped to
+    Pro+ plan required. Causal RCA on the "six big losses" OEE taxonomy, scoped to
     whichever OEE factor came in lowest -- analyzes just that factor's
     own 2 loss categories, not all six at once. Reuses the existing
     fishbone or Bayesian-network engine.
@@ -2011,7 +2031,7 @@ async def rca_oee_loss_rca(params: OEELossRCAInput) -> str:
 )
 async def rca_structural_investigate(params: StructuralInvestigateInput) -> str:
     """
-    🌟 Pro+ — Runs a causal RCA engine (fault tree, fishbone, or
+    Pro+ plan required. Runs a causal RCA engine (fault tree, fishbone, or
     Bayesian network) against a structural failure, then traces every
     returned root cause back to the specific `evidence` items that
     support it -- ASCE's Guidelines for Failure Investigation treat an
@@ -2038,12 +2058,18 @@ async def rca_structural_investigate(params: StructuralInvestigateInput) -> str:
 )
 async def rca_defect_classify(params: DefectClassifyInput) -> str:
     """
-    🌟 Pro+ — Walks a fixed 4-question decision tree (Design /
+    Pro+ plan required. Walks a fixed 4-question decision tree (Design /
     Construction / Materials / Maintenance -- the standard categories
     for a defect's origin) and returns the flagged category plus the
     full reasoning path. Any answer left "unknown" falls back the same
     way a 'no' would. No category flagged by any answer returns a
     "needs further investigation" result rather than forcing a guess.
+
+    Call this once you already have answers to the 4 origin questions
+    about a known defect. For an open-ended investigation where those
+    answers aren't known yet, use rca_dtree_start/rca_dtree_answer to
+    work through a guided diagnostic instead, or rca_8d_root_cause_analyze
+    for a full causal RCA against an 8D case.
 
     Args:
         params (DefectClassifyInput): token, client_id,
@@ -2065,7 +2091,7 @@ async def rca_defect_classify(params: DefectClassifyInput) -> str:
 )
 async def rca_safety_incident_investigate(params: SafetyIncidentInvestigateInput) -> str:
     """
-    🌟 Pro+ — Causal RCA on a workplace safety incident, scoped to one
+    Pro+ plan required. Causal RCA on a workplace safety incident, scoped to one
     of OSHA's construction "Fatal Four" hazard categories (falls,
     struck-by, caught-in/between, electrocution) via a dedicated
     "safety" category framework, or a fault tree when the failure logic
@@ -2073,6 +2099,11 @@ async def rca_safety_incident_investigate(params: SafetyIncidentInvestigateInput
     only -- it is not written to any persisted case, since the
     retention/redaction policy for that kind of data is a separate,
     still-open decision.
+
+    Use this specifically for one of the 4 OSHA hazard categories named
+    above; for a structural (non-safety) building failure, use
+    rca_structural_investigate instead, or rca_8d_root_cause_analyze if
+    the investigation is already being tracked as an 8D case.
 
     Args:
         params (SafetyIncidentInvestigateInput): token, client_id,
@@ -2092,7 +2123,7 @@ async def rca_safety_incident_investigate(params: SafetyIncidentInvestigateInput
 )
 async def rca_delay_schedule_ingest(params: ScheduleIngestInput) -> str:
     """
-    🌟 Enterprise — Parses a CPM schedule export, validates it as a
+    Enterprise plan required. Parses a CPM schedule export, validates it as a
     proper DAG (rejecting cycles, flagging open ends and dangling
     activities -- the single most common defect in real-world schedules
     per forensic scheduling literature, and rejecting any predecessor id
@@ -2104,8 +2135,19 @@ async def rca_delay_schedule_ingest(params: ScheduleIngestInput) -> str:
     baseline critical path instead of each re-deriving it.
 
     Args:
-        params (ScheduleIngestInput): token, client_id, format,
-            schedule_base64, data_date, working_days, holidays
+        params (ScheduleIngestInput):
+            - token/client_id: standard auth fields
+            - format: "csv" (generic id,name,duration,predecessor_ids,
+              calendar_id fallback, predecessor_ids ';'-separated),
+              "msp_xml" (Microsoft Project XML export), or "xer"
+              (Primavera P6 XER export) -- msp_xml/xer are scoped to
+              scheduling-logic fields only, not resources/costs/WBS
+            - schedule_base64: the export file's raw bytes, base64-encoded
+            - data_date: the schedule's as-of date (ISO 8601), used to
+              convert working-day offsets to calendar dates
+            - working_days: weekday numbers that count as working days,
+              0=Monday..6=Sunday; defaults to Mon-Fri if omitted
+            - holidays: optional list of non-working calendar dates
 
     Returns:
         str: JSON with schedule_id, project_duration, critical_path,
@@ -2121,11 +2163,16 @@ async def rca_delay_schedule_ingest(params: ScheduleIngestInput) -> str:
 )
 async def rca_delay_as_planned_vs_as_built(params: AsPlannedVsAsBuiltInput) -> str:
     """
-    🌟 Enterprise — The activity-by-activity comparison (planned dates
+    Enterprise plan required. The activity-by-activity comparison (planned dates
     vs. actual dates, logic changes, critical-path drift) the real SCL
     Protocol delay methods are built on top of -- not one of SCL's six
     named methods itself, but the cheapest and most foundational to
     compute, against the schedule's ingested baseline.
+
+    Run this first for a quick look at what actually shifted. For a
+    full SCL-named forensic method, use rca_delay_time_impact_analysis
+    (a single modeled delay event) or rca_delay_windows_analysis
+    (the whole project split into successive windows) instead.
 
     Args:
         params (AsPlannedVsAsBuiltInput): token, client_id, schedule_id,
@@ -2145,15 +2192,32 @@ async def rca_delay_as_planned_vs_as_built(params: AsPlannedVsAsBuiltInput) -> s
 )
 async def rca_delay_time_impact_analysis(params: TimeImpactAnalysisInput) -> str:
     """
-    🌟 Enterprise — SCL Protocol's Time Impact Analysis -- the method
+    Enterprise plan required. SCL Protocol's Time Impact Analysis -- the method
     both SCL and AACE treat as the default where contemporaneous
     schedule updates exist. Inserts the delay event, modeled as a
     fragnet, into the schedule's ingested baseline and reports how far
     the completion date and critical path moved.
 
+    Use this for a single discrete delay event. For the simpler
+    planned-vs-actual comparison, use rca_delay_as_planned_vs_as_built
+    instead; for a multi-window forensic analysis of the whole project,
+    use rca_delay_windows_analysis.
+
     Args:
-        params (TimeImpactAnalysisInput): token, client_id, schedule_id,
-            delay_event_name, fragnet_activities, responsible_party_tag
+        params (TimeImpactAnalysisInput):
+            - token/client_id: standard auth fields
+            - schedule_id: a schedule already ingested via
+              rca_delay_schedule_ingest
+            - delay_event_name: plain-language name of the delay event
+            - fragnet_activities: the delay event modeled as its own
+              mini activity network ({id, name, duration,
+              predecessor_ids}); an id matching an EXISTING baseline
+              activity REVISES that activity's predecessor_ids (and
+              duration, if given) for this analysis only -- this is
+              how the fragnet actually ties into the schedule's logic
+            - responsible_party_tag: optional, echoed back verbatim in
+              the result -- never computed or inferred, since this tool
+              never determines fault or float ownership
 
     Returns:
         str: JSON with completion dates before/after, delay_days,
@@ -2169,12 +2233,17 @@ async def rca_delay_time_impact_analysis(params: TimeImpactAnalysisInput) -> str
 )
 async def rca_delay_windows_analysis(params: WindowsAnalysisInput) -> str:
     """
-    🌟 Enterprise — SCL Protocol's Windows Analysis -- splits the
+    Enterprise plan required. SCL Protocol's Windows Analysis -- splits the
     project into successive windows bounded by actual schedule updates
     (never arbitrary calendar periods) and recomputes the critical path
     independently inside each window, since the critical path is
     allowed to move between windows and a single whole-project
     calculation can't capture that movement.
+
+    Use this for a full-project, multi-window forensic analysis. For a
+    single discrete delay event, use rca_delay_time_impact_analysis
+    instead; for a quick planned-vs-actual comparison, use
+    rca_delay_as_planned_vs_as_built.
 
     Args:
         params (WindowsAnalysisInput): token, client_id, schedule_id,
