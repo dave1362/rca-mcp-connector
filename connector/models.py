@@ -869,6 +869,23 @@ class EightDCorrectiveActionTrackInput(BaseModel):
     )
 
 
+class EightDCaseListInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    status_filter: Optional[Literal["open", "closed"]] = Field(
+        default=None, description="Only return cases with this status (omit for both)"
+    )
+
+
+class EightDCaseDeleteInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    case_id: str = Field(..., description="8D case ID to delete")
+    confirm: bool = Field(..., description="Must be true to delete")
+
+
 class OEECalculateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(..., description="API key to authenticate this request")
@@ -1050,3 +1067,25 @@ class WindowsAnalysisInput(BaseModel):
                      "responsible_party_tag is echoed back verbatim, "
                      "never computed.",
     )
+
+
+class DelayScheduleListInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+
+
+class DelayScheduleDeleteInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    schedule_id: str = Field(..., description="Schedule ID to delete")
+    confirm: bool = Field(..., description="Must be true to delete")
+
+
+class DTreeDeleteSessionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., description="API key to authenticate this request")
+    client_id: str = Field(default="default", description="Client namespace ID")
+    session_id: str = Field(..., description="Diagnostic session ID to delete")
+    confirm: bool = Field(..., description="Must be true to delete")

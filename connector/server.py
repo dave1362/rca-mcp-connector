@@ -22,11 +22,16 @@ from .models import (
     BatchAnalysisInput,
     CompareResultsInput,
     DefectClassifyInput,
+    DelayScheduleDeleteInput,
+    DelayScheduleListInput,
     DTreeAnswerInput,
+    DTreeDeleteSessionInput,
     DTreeGenerateFromFmeaInput,
     DTreeListInput,
     DTreeStartInput,
     EdgeOpInput,
+    EightDCaseDeleteInput,
+    EightDCaseListInput,
     EightDCaseStartInput,
     EightDCorrectiveActionTrackInput,
     EightDRootCauseAnalyzeInput,
@@ -147,6 +152,7 @@ TOOL_ROUTES = {
     "rca_dtree_start": "dtree/start",
     "rca_dtree_answer": "dtree/answer",
     "rca_dtree_list_sessions": "dtree/list_sessions",
+    "rca_dtree_delete_session": "dtree/delete_session",
     "rca_guide_generate_report": "guide/generate_report",
     "rca_dtree_generate_from_fmea": "dtree/generate_from_fmea",
     "rca_guide_pdf_preview": "guide/pdf_preview",
@@ -155,6 +161,8 @@ TOOL_ROUTES = {
     "rca_spc_control_chart": "spc/control_chart",
     "rca_spc_capability": "spc/capability",
     "rca_8d_case_start": "8d/case_start",
+    "rca_8d_case_list": "8d/case_list",
+    "rca_8d_case_delete": "8d/case_delete",
     "rca_8d_root_cause_analyze": "8d/root_cause_analyze",
     "rca_8d_corrective_action_track": "8d/corrective_action_track",
     "rca_oee_calculate": "oee/calculate",
@@ -166,6 +174,8 @@ TOOL_ROUTES = {
     "rca_delay_as_planned_vs_as_built": "delay/as_planned_vs_as_built",
     "rca_delay_time_impact_analysis": "delay/time_impact_analysis",
     "rca_delay_windows_analysis": "delay/windows_analysis",
+    "rca_delay_schedule_list": "delay/schedule_list",
+    "rca_delay_schedule_delete": "delay/schedule_delete",
 }
 
 @mcp.tool(
@@ -1705,6 +1715,37 @@ async def rca_dtree_list_sessions(params: DTreeListInput) -> str:
 
 
 @mcp.tool(
+    name="rca_dtree_delete_session",
+    annotations={'title': 'Delete Equipment Diagnostic Session', 'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_dtree_delete_session(params: DTreeDeleteSessionInput) -> str:
+    """
+    Permanently delete an equipment diagnostic session started via
+    rca_dtree_start, resolved or not. Requires confirm=true. This
+    action is IRREVERSIBLE -- if you want a record of a resolved
+    session's outcome first, call rca_guide_generate_report before
+    deleting it.
+
+    Only affects a session you own -- there is no cross-account
+    delete capability exposed via this or any other tool. Requires
+    Starter+, matching every other session-history tool in this group.
+
+    Args:
+        params (DTreeDeleteSessionInput):
+            - token/client_id: standard auth fields
+            - session_id: the session to delete, from
+              rca_dtree_start/rca_dtree_list_sessions
+            - confirm: must be true, or this returns an "aborted"
+              error without deleting anything
+
+    Returns:
+        str: JSON {deleted: session_id}, or a not_found error if the
+             session doesn't exist or belongs to another user
+    """
+    return await _client.call("dtree/delete_session", params.model_dump())
+
+
+@mcp.tool(
     name="rca_guide_generate_report",
     annotations={'title': 'Generate Equipment Diagnostic Report', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
 )
@@ -1978,6 +2019,59 @@ async def rca_8d_corrective_action_track(params: EightDCorrectiveActionTrackInpu
              bad_input/not_found error
     """
     return await _client.call("8d/corrective_action_track", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_8d_case_list",
+    annotations={'title': 'List 8D Cases', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_8d_case_list(params: EightDCaseListInput) -> str:
+    """
+    List all of YOUR 8D cases (opened via rca_8d_case_start), with an
+    optional open/closed filter. Use this to find a case_id you've
+    lost track of, for rca_8d_root_cause_analyze,
+    rca_8d_corrective_action_track, or rca_8d_case_delete.
+
+    Args:
+        params (EightDCaseListInput):
+            - token/client_id: standard auth fields
+            - status_filter: "open" or "closed" (omit for both)
+
+    Returns:
+        str: JSON {total, cases: [{case_id, status, team,
+             problem_what, created_at, updated_at}, ...]}
+    """
+    return await _client.call("8d/case_list", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_8d_case_delete",
+    annotations={'title': 'Delete 8D Case', 'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_8d_case_delete(params: EightDCaseDeleteInput) -> str:
+    """
+    Permanently delete an 8D case you opened via rca_8d_case_start,
+    including every D1-D8 field logged on it (team, problem statement,
+    containment, root cause, corrective actions, closure). Requires
+    confirm=true. This action is IRREVERSIBLE -- there is no version
+    history for 8D cases the way there is for causal graphs.
+
+    Only affects a case you own -- there is no cross-account delete
+    capability exposed via this or any other tool.
+
+    Args:
+        params (EightDCaseDeleteInput):
+            - token/client_id: standard auth fields
+            - case_id: the case to delete, from rca_8d_case_start's
+              own response
+            - confirm: must be true, or this returns an "aborted"
+              error without deleting anything
+
+    Returns:
+        str: JSON {deleted: case_id}, or a not_found error if the case
+             doesn't exist or belongs to another user
+    """
+    return await _client.call("8d/case_delete", params.model_dump())
 
 
 @mcp.tool(
@@ -2256,6 +2350,62 @@ async def rca_delay_windows_analysis(params: WindowsAnalysisInput) -> str:
              bad_input/not_found error
     """
     return await _client.call("delay/windows_analysis", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_schedule_list",
+    annotations={'title': 'List CPM Schedules', 'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False},
+)
+async def rca_delay_schedule_list(params: DelayScheduleListInput) -> str:
+    """
+    List all of YOUR ingested CPM schedules (via
+    rca_delay_schedule_ingest). Use this to find a schedule_id you've
+    lost track of, for the 3 delay-analysis tools or
+    rca_delay_schedule_delete.
+
+    Args:
+        params (DelayScheduleListInput): token/client_id -- standard
+            auth fields, no other parameters
+
+    Returns:
+        str: JSON {total, schedules: [{schedule_id, format, data_date,
+             activity_count, project_duration}, ...]}
+    """
+    return await _client.call("delay/schedule_list", params.model_dump())
+
+
+@mcp.tool(
+    name="rca_delay_schedule_delete",
+    annotations={'title': 'Delete CPM Schedule', 'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': False, 'openWorldHint': False},
+)
+async def rca_delay_schedule_delete(params: DelayScheduleDeleteInput) -> str:
+    """
+    Permanently delete a CPM schedule you ingested via
+    rca_delay_schedule_ingest, including its baseline critical-path
+    computation. Requires confirm=true. This action is IRREVERSIBLE --
+    the 3 delay-analysis tools (rca_delay_as_planned_vs_as_built,
+    rca_delay_time_impact_analysis, rca_delay_windows_analysis) will
+    return not_found for this schedule_id afterward; any analysis
+    output you already received from them is unaffected, since none
+    of those tools persist their own results separately from the
+    schedule they ran against.
+
+    Only affects a schedule you own -- there is no cross-account
+    delete capability exposed via this or any other tool.
+
+    Args:
+        params (DelayScheduleDeleteInput):
+            - token/client_id: standard auth fields
+            - schedule_id: the schedule to delete, from
+              rca_delay_schedule_ingest's own response
+            - confirm: must be true, or this returns an "aborted"
+              error without deleting anything
+
+    Returns:
+        str: JSON {deleted: schedule_id}, or a not_found error if the
+             schedule doesn't exist or belongs to another user
+    """
+    return await _client.call("delay/schedule_delete", params.model_dump())
 
 
 if __name__ == "__main__":

@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.dave1362/rca-mcp-connector",
   "title": "RCA-MCP",
-  "description": "Causal root-cause analysis MCP server -- 71 tools: graphs, RCA models, manufacturing, AEC, delay.",
+  "description": "Causal root-cause analysis MCP server -- 76 tools: graphs, RCA models, manufacturing, AEC, delay.",
   "repository": {
     "url": "https://github.com/dave1362/rca-mcp-connector",
     "source": "github"
   },
-  "version": "4.3.2",
+  "version": "4.4.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "rca-mcp-connector",
-      "version": "4.3.2",
+      "version": "4.4.0",
       "transport": {
         "type": "stdio"
       },

@@ -9,7 +9,7 @@
 
 ## What is RCA-MCP?
 
-The only MCP server purpose-built for causal Root Cause Analysis. 71 tools covering
+The only MCP server purpose-built for causal Root Cause Analysis. 76 tools covering
 causal graph construction, 10 RCA model families plus 3 dedicated PyRCA algorithms
 (Salesforce PyRCA, BSD-3-Clause), multi-model consensus, PDF/HTML/Excel/Markdown
 report generation, manufacturing quality tools (Pareto, SPC control charts and
@@ -139,6 +139,6 @@ source code, per the private API's `models/pyrca_adapter.py`.
   author = {dave1362},
   year   = {2026},
   url    = {https://github.com/dave1362/rca-mcp-connector},
-  note   = {v4.3.2}
+  note   = {v4.4.0}
 }
 ```
