@@ -139,6 +139,6 @@ source code, per the private API's `models/pyrca_adapter.py`.
   author = {dave1362},
   year   = {2026},
   url    = {https://github.com/dave1362/rca-mcp-connector},
-  note   = {v4.3.1}
+  note   = {v4.3.2}
 }
 ```
