@@ -859,7 +859,14 @@ class EightDCorrectiveActionTrackInput(BaseModel):
     action_timestamp: str = Field(..., description="Must be one of the values in `timestamps`.")
     series: List[float] = Field(..., min_length=4, description="The tracked verification metric's full timeline, spanning before and after the action.")
     timestamps: List[str] = Field(..., min_length=4, description="Same length as series.")
-    penalty: float = Field(default=3.0, gt=0, description="Change-point detection sensitivity (lower = more sensitive).")
+    penalty: float = Field(
+        default=0.5, gt=0,
+        description="Change-point detection sensitivity (lower = more "
+                     "sensitive). 0.5 is this tool's own tuned default -- "
+                     "PELT's generic default (3.0) misses even an "
+                     "unambiguous shift at this tool's minimum series "
+                     "length (4+4 points).",
+    )
 
 
 class OEECalculateInput(BaseModel):
