@@ -1004,6 +1004,20 @@ class ScheduleIngestInput(BaseModel):
     data_date: str = Field(..., description="The schedule's as-of date (ISO 8601, e.g. '2026-01-05'), used to convert working-day offsets to calendar dates.")
     working_days: Optional[List[int]] = Field(default=None, description="Days of the week that are working days, 0=Monday..6=Sunday. Defaults to Mon-Fri.")
     holidays: Optional[List[str]] = Field(default=None, description="ISO 8601 holiday dates excluded from the working-day calendar.")
+    allow_unsupported_logic: bool = Field(
+        default=False,
+        description="For msp_xml/xer only. This engine only implements "
+                     "plain Finish-to-Start links with zero lag, on a "
+                     "single calendar. By default (false), a file "
+                     "containing non-FS links, non-zero lag/lead, or "
+                     "activities on more than one calendar is rejected "
+                     "with bad_input (counts and example activity ids "
+                     "included). Set true to ingest anyway -- the "
+                     "unsupported logic is silently treated as FS/"
+                     "0-lag/single-calendar during computation, and the "
+                     "same warnings are stored with the schedule and "
+                     "repeated in every one of the other 3 tools' results.",
+    )
 
 
 class AsPlannedVsAsBuiltInput(BaseModel):

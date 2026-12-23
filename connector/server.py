@@ -2242,11 +2242,23 @@ async def rca_delay_schedule_ingest(params: ScheduleIngestInput) -> str:
             - working_days: weekday numbers that count as working days,
               0=Monday..6=Sunday; defaults to Mon-Fri if omitted
             - holidays: optional list of non-working calendar dates
+            - allow_unsupported_logic: msp_xml/xer only -- see field
+              description. Default false rejects a file containing
+              non-FS links, non-zero lag/lead, or multiple calendars
+              with bad_input (counts + example ids); true ingests it
+              anyway, with the same warnings persisted and echoed by
+              the other 3 tools. msp_xml/xer import also does NOT yet
+              account for the file's own progress, date constraints,
+              summary/WBS or Level-of-Effort tasks, or the file's own
+              holidays -- a warning to this effect is always returned
+              for these 2 formats and repeated by the other 3 tools.
 
     Returns:
         str: JSON with schedule_id, project_duration, critical_path,
-             activity_count, ingest warnings, and a disclaimer, or a
-             bad_input error
+             activity_count, ingest warnings, unsupported_logic_warnings
+             (empty unless allow_unsupported_logic=true was needed),
+             import_limitations_warning (set for msp_xml/xer, null for
+             csv), and a disclaimer, or a bad_input error
     """
     return await _client.call("delay/schedule_ingest", params.model_dump())
 
@@ -2275,7 +2287,16 @@ async def rca_delay_as_planned_vs_as_built(params: AsPlannedVsAsBuiltInput) -> s
     Returns:
         str: JSON with per-activity planned-vs-actual variance, logic
              changes, and which activities had logic changes, plus a
-             disclaimer, or a bad_input/not_found error
+             disclaimer, or a bad_input/not_found error. Each
+             activity's start/finish_variance_days (and the identical,
+             explicitly-named start/finish_variance_calendar_days) are
+             raw CALENDAR-day differences -- a weekend or holiday
+             between the planned and actual date counts fully.
+             start/finish_variance_working_days is the calendar-aware
+             working-day count instead, which can be a different
+             number whenever the variance spans a non-working day
+             (e.g. a Friday-to-Monday slip is +3 calendar days but
+             +1 working day).
     """
     return await _client.call("delay/as_planned_vs_as_built", params.model_dump())
 
@@ -2314,9 +2335,16 @@ async def rca_delay_time_impact_analysis(params: TimeImpactAnalysisInput) -> str
               never determines fault or float ownership
 
     Returns:
-        str: JSON with completion dates before/after, delay_days,
-             critical path before/after, and a disclaimer, or a
-             bad_input/not_found error
+        str: JSON with completion_working_days_before/after (WORKING-day
+             counts) and completion_date_before/after (the calendar-date
+             equivalents, converted via the schedule's own data_date --
+             each is the last day actually worked, not the next working
+             day after); delay_days/delay_working_days (identical,
+             working days) and delay_calendar_days (the calendar-day
+             equivalent -- can differ from delay_days whenever a
+             weekend/holiday falls within the delay span); critical path
+             before/after; and a disclaimer, or a bad_input/not_found
+             error
     """
     return await _client.call("delay/time_impact_analysis", params.model_dump())
 
@@ -2347,7 +2375,17 @@ async def rca_delay_windows_analysis(params: WindowsAnalysisInput) -> str:
         str: JSON with baseline_project_duration and a per-window result
              (critical path, float/critical-path drift, or as-built
              comparison depending on mode), plus a disclaimer, or a
-             bad_input/not_found error
+             bad_input/not_found error. time_slice mode: project_duration/
+             delay_days_this_window (and their explicit aliases
+             project_duration_working_days/delay_working_days_this_window)
+             are WORKING-day counts; completion_date and
+             delay_calendar_days_this_window are the calendar-date
+             equivalents, which can differ from the working-day values
+             whenever a weekend/holiday falls inside the window.
+             as_built mode: each activity's variance fields use the same
+             calendar-day/working-day convention as
+             rca_delay_as_planned_vs_as_built (computed by the same
+             shared helper, so the two tools can't silently diverge).
     """
     return await _client.call("delay/windows_analysis", params.model_dump())
 

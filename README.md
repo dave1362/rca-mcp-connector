@@ -223,6 +223,6 @@ MIT. See [LICENSE](LICENSE).
   author = {dave1362},
   year   = {2026},
   url    = {https://github.com/dave1362/rca-mcp-connector},
-  note   = {v4.4.0}
+  note   = {v4.5.0}
 }
 ```
